@@ -19,16 +19,29 @@ def exchange(at, new, share):
     return out
 
 
-def test_one_hopping_interstitial_does_not_change_the_host():
-    fe = bulk("Fe", cubic=True) * (6, 6, 6)
-    a, rng = fe.cell[0, 0] / 6, RNG(2)
+@pytest.mark.parametrize("cells,n", [(5, 1), (6, 1), (6, 12), (9, 25)])
+def test_dilute_hopping_interstitials_do_not_change_the_host(cells, n):
+    fe = bulk("Fe", cubic=True) * (cells, cells, cells)
+    a, rng = fe.cell[0, 0] / cells, RNG(2)
     fr = []
-    for i, x in enumerate(rattled(fe, 180)):
-        if i % 18 == 0:
-            site = (rng.integers(0, 6, 3) + rng.permutation([.5, .5, 0])) * a
-        fr.append(x + Atoms("C", positions=[site]))
+    for i, x in enumerate(rattled(fe, 90)):
+        if i % 18 == 0:                                          # octahedral sites, all along one axis at a time
+            site = (rng.integers(0, cells, (n, 3)) + rng.permutation([.5, .5, 0])) * a
+        fr.append(x + Atoms(f"C{n}", positions=site))
     m = run(fr)
     assert m.laue.name == "m-3m" and not m.events and dist(m).max() < .03
+    assert n > 1 or run(fr, dilute=0).events
+
+
+def test_order_that_grows_from_a_dilute_alloy_is_reported():
+    at = bulk("Cu", cubic=True) * (8, 8, 8)
+    rng, few, rand, order = RNG(4), at.copy(), at.copy(), at.copy()
+    few.numbers[rng.choice(len(at), len(at) // 25, replace=False)] = 79
+    rand.numbers[rng.choice(len(at), len(at) // 4, replace=False)] = 79
+    order.numbers[::4] = 79                                      # L1_2
+    assert not run([*rattled(few, 27), *rattled(rand, 27)]).events
+    m = run([*rattled(few, 27), *rattled(order, 27)])
+    assert [e.frame for e in m.events] == [27] and "order" in m.events[0].kinds
 
 
 @pytest.mark.parametrize("share", [lambda i: i / 12, lambda i: i / 100])

@@ -46,6 +46,8 @@ class Monitor:
               but a Bain path fcc -> bcc can run entirely inside 4/mmm
     lost, new, weak, coherent   see compare(); weak is a number of peaks
     asym      mismatch of intensities that the reference group makes equal, above which ``symmetry`` is reported
+    dilute    share of the atoms below which an element is not judged, alone or in pairs; it still counts in the sum
+              over all atoms
     qmax      range of |G| (V/N)^(1/3) that is computed; the cost grows with its cube
     fork      distance in |G| (V/N)^(1/3) at which the branches of a peak count as apart; see ``forks``
     notify    kinds to hear about, any of KINDS, e.g. ("melted", "fork"); default all.  An event with several kinds is
@@ -62,12 +64,12 @@ class Monitor:
     """
 
     def __init__(self, frames=30, confirm=2, liquid=0.15, shape=0.025, stretch=0.08, lost=0.28, new=0.25, weak=6,
-                 asym=0.4, coherent=0.6, qmax=14.5, fork=0.1, notify=None, strict=False,
-                 on_event=None):
+                 asym=0.4, coherent=0.6, dilute=0.05, qmax=14.5, fork=0.1, notify=None,
+                 strict=False, on_event=None):
         if frames < 6 or confirm < 1:
             raise ValueError("need frames >= 6 (three separate thirds) and confirm >= 1")
         self.p = dict(liquid=liquid, shape=shape, stretch=stretch, lost=lost, new=new, weak=weak, asym=asym, coherent=coherent)
-        self.frames, self.confirm, self.qmax, self.strict = frames, confirm, qmax, strict
+        self.frames, self.confirm, self.qmax, self.strict, self.dilute = frames, confirm, qmax, strict, dilute
         self.on_event = on_event
         self.notify = set(KINDS if notify is None else [notify] if isinstance(notify, str) else notify)
         if self.notify - set(KINDS):
@@ -119,7 +121,7 @@ class Monitor:
             new = np.unique(z)
             self.species = new if self.species is None else np.union1d(self.species, new)
             self._grid(cell, len(s))
-            self.slice = Slice(self.hkl, self.hmax, self.species, self.frames, self.frame)
+            self.slice = Slice(self.hkl, self.hmax, self.species, self.frames, self.frame, self.dilute)
         self.slice.add(s - self.shift, z, cell)
         self.frame += 1
         if self.slice.n < self.frames:
@@ -168,7 +170,7 @@ class Monitor:
     def phase(self, sl):
         # hysteresis: a liquid must freeze clearly before it counts as solid
         limit = self.p["liquid"] * (1.5 if self.ref is not None and self.ref_phase == "liquid" else 1)
-        parts = [f for f, c in zip(sl.frozen_by_element, sl.conc) if c >= 0.05 and c * sl.N >= 50]
+        parts = [f for f, c in zip(sl.frozen_by_element, sl.conc) if c >= self.dilute and c * sl.N >= 50]
         if max([sl.frozen, *parts]) < limit:                      # a solid host may hold a molten sublattice
             return "liquid"
         return "crystal" if sl.bragg[0].sum() >= 3 or sl.peaked > 0.35 else "amorphous"
@@ -198,7 +200,8 @@ class Monitor:
         ref, fits = self.ref, {}
         for a in sl.species:
             r, k = ref.channel.get((a, a)), sl.channel[a, a]
-            if r is not None and ref.bragg[r + 1].sum() >= 3 and min(sl.size[k], ref.size[r]) >= 20:
+            if r is not None and ref.judged[r] and sl.judged[k] and ref.bragg[r + 1].sum() >= 3 \
+                    and min(sl.size[k], ref.size[r]) >= 20:
                 fits[a] = self._decay(ref, sl, r, k)
         return fits, np.mean(list(fits.values()), 0) if fits else np.zeros(2)
 
@@ -221,10 +224,14 @@ class Monitor:
                "lost": 0.0, "new": 0.0, "weak_new": 0}
         known = ref.bragg.any(0)
         for (a, b), k in sl.channel.items():
+            if not sl.judged[k]:
+                continue
             r, n = ref.channel.get((a, b)), sl.size[k]
             e, peak = sl.E[k] / n, sl.bragg[k + 1]
             if r is None:        # an element the reference did not have may only use peaks already there
                 e0, had = np.zeros_like(e), known
+            elif not ref.judged[r]:                               # nor may one that was dilute, but for its own peaks
+                e0, had = np.zeros_like(e), known | ref.bragg[r + 1]
             else:
                 e0, had = ref.E[r] / ref.size[r], ref.bragg[r + 1]
             c = (fits.get(a, host) + fits.get(b, host)) / 2
@@ -266,7 +273,7 @@ class Monitor:
             out[0] = 1 - (1 - out[0]) * left
         for (a, b), k in sl.channel.items():
             r = ref.channel.get((a, b))
-            if r is not None and min(ref.size[r], sl.size[k]) >= 20:
+            if r is not None and ref.judged[r] and sl.judged[k] and min(ref.size[r], sl.size[k]) >= 20:
                 out.append(apart(ref.E[r], sl.E[k], ref.bragg[r + 1], sl.bragg[k + 1],
                                  (fits.get(a, host)[1] + fits.get(b, host)[1]) / 2))
         return max(out)
@@ -380,7 +387,7 @@ class Monitor:
         """Violation of the reference group by the intensities on the reference peaks."""
         if len(self.laue.ops) <= 2:
             return 0.0
-        shared = [k for pair, k in sl.channel.items() if pair in self.ref.channel]
+        shared = [k for pair, k in sl.channel.items() if sl.judged[k] and pair in self.ref.channel]
         I = np.vstack([sl.ENN / sl.N, sl.E[shared] / sl.size[shared, None]])[:, self.laue.where(sl.hkl)]
         return max(self.laue.asymmetry(W, np.hstack([I, I])) for W in self.laue.ops)
 

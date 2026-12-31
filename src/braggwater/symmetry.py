@@ -17,9 +17,9 @@ class Laue:
 
     def __init__(self, sl, metric_tol=0.015, int_tol=0.25):
         rec = np.linalg.inv(sl.cell).T
-        use = sl.bragg.any(0)
+        use = sl.peaks()
         h = sl.hkl[use]
-        I = np.vstack([sl.ENN / sl.N, sl.E / sl.size[:, None]])[:, use]
+        I = np.vstack([sl.ENN / sl.N, sl.E[sl.judged] / sl.size[sl.judged, None]])[:, use]
         self.h, self.I = np.vstack([h, -h]), np.hstack([I, I])
         self.metric_tol, self.int_tol = metric_tol, int_tol
         self.keys = self._key(self.h)

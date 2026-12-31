@@ -40,7 +40,7 @@ class Families:
             m = laue.sort[np.minimum(np.searchsorted(laue.keys, want, sorter=laue.sort), 2 * n - 1)]
             hit = (laue.keys[m] == want)[:n]
             np.minimum.at(self.branch, np.flatnonzero(hit), m[:n][hit] % n)
-        seen = sl.bragg[0][sl.bragg.any(0)]
+        seen = sl.bragg[0][sl.peaks()]
         if seen.sum() >= 3:                                       # keep or drop whole families, by majority
             size = np.bincount(self.branch, minlength=n)
             keep = (np.bincount(self.branch, seen, n) > size / 2)[self.branch]

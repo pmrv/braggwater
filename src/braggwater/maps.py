@@ -11,8 +11,7 @@ class Map:
 
     ``map["all"]`` is the pattern of all atoms, each counted the same; ``map["Ni-Al"]`` that of a pair of elements, the
     names as in ``map.channels``.  Patterns between two elements can be negative.  ``map.elastic[name]`` holds only what
-    is frozen within a slice, which is what the monitor compares; it is 0 where an element has fewer than 20 atoms.
-    Costs 2 kB per slice and channel."""
+    is frozen within a slice, which is what the monitor compares.  Costs 2 kB per slice and channel."""
 
     def __init__(self, events=(), forks=()):
         self.q = (EDGES[1:] + EDGES[:-1]) / 2

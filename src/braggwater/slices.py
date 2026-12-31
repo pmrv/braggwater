@@ -17,7 +17,8 @@ def reduced_q(hkl, cell, N):
 class Slice:
     """Averaged diffractogram of consecutive frames; first/last third kept apart."""
 
-    def __init__(self, hkl, hmax, species, length, start):
+    def __init__(self, hkl, hmax, species, length, start, dilute=0.05):
+        self.dilute = dilute
         self.hkl, self.hmax, self.species, self.length, self.start = hkl, hmax, species, length, start
         ns = len(species)
         self.pairs = list(combinations_with_replacement(range(ns), 2))
@@ -78,11 +79,13 @@ class Slice:
         # Bragg peaks: a finite fraction of the N^2 limit, and far above speckle
         self.bragg = np.array([self._peaks(self.ENN, self.N)]
                               + [self._peaks(e, m) for e, m in zip(self.E, self.size)])
-        # a pair with a few atoms of one element follows single atoms, not the structure: one that hops would break
-        # the symmetry of its host
-        few = np.array([min(c[a], c[b]) < 20 for a, b in self.pairs])
-        self.E[few], self.size[few], self.bragg[1:][few] = 0, 1, False
+        # a dilute element follows single atoms, not the structure: one that hops would break the symmetry of its host
+        self.judged = np.array([min(c[a], c[b]) >= self.dilute * self.N for a, b in self.pairs])
         return self
+
+    def peaks(self):
+        """Where all atoms, or a pair of elements that is not dilute, have a Bragg peak."""
+        return self.bragg[np.append(True, self.judged)].any(0)
 
     def _demixed(self, c, norm):
         """Longest composition waves relative to c (1 - c) N, beyond the noise of a random mixture: 1.6 for two equal

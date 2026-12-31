@@ -101,7 +101,9 @@ elements, and are negative in the pair of two different ones.
   touch a strong peak. In synthetic crystals a perovskite tilt was reported from 5 degrees, not at 2, and a
   dimerisation from 0.06 Å. A modulation that vanishes is reported only if it was strong: a tilt from about 7 degrees.
 - **Small cells**: below about 50 to 100 atoms the absolute peak threshold hides Bragg peaks.
-- **Dilute elements**: an element with fewer than 20 atoms is not judged, alone or paired with another.
+- **Dilute elements**: an element that makes up less than 5 % of the atoms is not judged, alone or paired with another; set
+  this share with `dilute`. It still counts in the sum over all atoms. In cells of a few hundred atoms 5 % are so few that
+  interstitials can still cause an event, as they did once in synthetic Fe250 with 28 C.
 - **Demixing in small liquids**: `demixed` is measured beyond the noise of a random mixture, which is large for few atoms.
   With 256 atoms at 50:50 weak composition waves stay unreported; two separate slabs are far above the limit.
 - **Continuous disordering** is reported late: in a B2 crystal between order parameters 0.5 and 0.4, not when
