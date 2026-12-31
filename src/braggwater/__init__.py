@@ -24,8 +24,6 @@ E is the elastic (Bragg) diffractogram, T_ab = <rho_a rho_b*> / sqrt(N_a N_b) th
                     does not, c/a != 1 of a cubic crystal does)
 * structure/order   peaks lost from or added to any element-pair channel, after a Debye-Waller fit
 """
-from importlib.metadata import PackageNotFoundError, version
-
 from .amplitudes import amplitudes
 from .forks import Fork
 from .maps import Map
@@ -34,7 +32,7 @@ from .slices import Slice
 from .symmetry import Laue
 
 try:
-    __version__ = version("braggwater")
-except PackageNotFoundError:      # run from a source tree that is not installed
+    from ._version import __version__
+except ImportError:      # run from a source tree that was never built
     __version__ = "0+unknown"
 __all__ = ["KINDS", "Event", "Fork", "Laue", "Map", "Monitor", "Slice", "StructureChanged", "amplitudes"]

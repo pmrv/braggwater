@@ -1,0 +1,4 @@
+prune examples
+prune docs/_extra
+prune .github
+exclude pixi.lock .readthedocs.yaml .gitignore

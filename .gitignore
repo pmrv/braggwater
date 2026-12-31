@@ -4,6 +4,8 @@ __pycache__/
 /*.yace
 *.egg-info/
 dist/
+build/
+src/braggwater/_version.py
 .ruff_cache/
 .claude/
 docs/_build/
