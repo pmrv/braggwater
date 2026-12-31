@@ -1,12 +1,13 @@
 """Sphinx configuration."""
-import re
 from pathlib import Path
+
+import braggwater
 
 HERE = Path(__file__).parent
 project = "Bragg Water"
 copyright = "2026, Marvin Poul"
 author = "Marvin Poul"
-release = re.search(r'__version__ = "(.*)"', (HERE.parent / "src/braggwater/__init__.py").read_text())[1]
+release = braggwater.__version__
 
 extensions = ["myst_parser", "sphinx.ext.autodoc", "sphinx.ext.viewcode"]
 myst_heading_anchors = 3

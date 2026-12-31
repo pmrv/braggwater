@@ -1,14 +1,15 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
 name = "braggwater"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Assert structural continuity of MD and MC trajectories from time-sliced diffractograms"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
+authors = [{ name = "Marvin Poul" }]
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "scipy>=1.11"]
 
@@ -24,8 +25,12 @@ Repository = "https://github.com/pmrv/braggwater"
 [project.scripts]
 braggwater = "braggwater.cli:main"
 
+# from the git tag, e.g. 0.1.0
+[tool.hatch.version]
+source = "vcs"
+
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "README.md", "docs"]
+include = ["src", "tests", "README.md", "docs/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

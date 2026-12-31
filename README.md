@@ -20,9 +20,10 @@ It needs only numpy and scipy.
 ## Install
 
 ```sh
-pixi install            # development environment; `pixi run test`, `pixi run lint`
-pip install .           # or into any environment; `pip install .[ase]` adds trajectory reading
+pip install braggwater          # `braggwater[ase]` adds trajectory reading, `braggwater[plot]` the maps as images
 ```
+
+For development, clone the repository and run `pixi install`, then `pixi run test` and `pixi run lint`.
 
 ## Use
 
@@ -51,11 +52,11 @@ LAMMPS types are used as element labels there; any label that tells the species 
 
 Every run also gets a continuous distance from its reference structure, `mon.history[i]["distance"]`.
 
-See [docs/method.md](docs/method.md) for how it decides, and [docs/usage.md](docs/usage.md) for choosing
-the slice length, reading the history, and known limits. [docs/related.md](docs/related.md) compares it with
+See [docs/method.md](https://github.com/pmrv/braggwater/blob/main/docs/method.md) for how it decides, and [docs/usage.md](https://github.com/pmrv/braggwater/blob/main/docs/usage.md) for choosing
+the slice length, reading the history, and known limits. [docs/related.md](https://github.com/pmrv/braggwater/blob/main/docs/related.md) compares it with
 existing tools. `examples/` has a trajectory to try for every kind of ramp, and the documentation the results of a benchmark on 73 simulated
 runs.
 
 ## License
 
-BSD 3-Clause, see [LICENSE](LICENSE).
+BSD 3-Clause, see [LICENSE](https://github.com/pmrv/braggwater/blob/main/LICENSE).
