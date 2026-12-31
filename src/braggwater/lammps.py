@@ -15,15 +15,19 @@ def frame(lmp):
 def run(lmp, steps, monitor, every=50):
     """Run ``steps`` MD steps and return the events and forks that the monitor notifies of.  Ramps span the whole run.
 
-    To act during the run, give the monitor ``on_event`` or ``strict``.
+    To act during the run, give the monitor ``on_event`` or ``strict``.  LAMMPS is set up anew after every chunk that
+    brought news, so a callback may change fixes or potentials.
 
     Needs consecutive atom ids (``reset_atoms id`` after insertions or deletions).
     """
+    if every < 1:
+        raise ValueError("need every >= 1")
     start = int(lmp.extract_global("ntimestep"))
-    done, events = 0, []
+    done, events, news = 0, [], True
     while done < steps:
         n = min(every, steps - done)
-        lmp.command(f"run {n} start {start} stop {start + steps} pre {'yes' if done == 0 else 'no'} post no")
+        lmp.command(f"run {n} start {start} stop {start + steps} pre {'yes' if news else 'no'} post no")
         done += n
-        events += monitor.add(*frame(lmp))
+        news = monitor.add(*frame(lmp))
+        events += news
     return events
