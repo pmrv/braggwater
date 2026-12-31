@@ -11,5 +11,5 @@ over time, for all atoms or one pair of elements.
 <iframe class="page-frame" src="pages/benchmark/index.html" title="Benchmark report" loading="lazy"></iframe>
 ```
 
-The simulations and the scripts that scored them are not part of the repository. Three of the trajectories are, see
+The simulations and the scripts that scored them are not part of the repository. Seven of the trajectories are, see
 [examples](examples.md).

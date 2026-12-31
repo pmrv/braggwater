@@ -53,7 +53,7 @@ Every run also gets a continuous distance from its reference structure, `mon.his
 
 See [docs/method.md](docs/method.md) for how it decides, and [docs/usage.md](docs/usage.md) for choosing
 the slice length, reading the history, and known limits. [docs/related.md](docs/related.md) compares it with
-existing tools. `examples/` has three trajectories to try, and the documentation the results of a benchmark on 73 simulated
+existing tools. `examples/` has a trajectory to try for every kind of ramp, and the documentation the results of a benchmark on 73 simulated
 runs.
 
 ## License
