@@ -19,7 +19,7 @@ html_css_files = ["pages.css"]
 html_static_path = ["_static"]
 exclude_patterns = ["_build", "_extra"]
 
-# the benchmark report and the films, as /pages/benchmark/ and /pages/films/
+# the gallery and the films, as /pages/gallery/ and /pages/films/
 html_extra_path = ["_extra"]
 
 

@@ -57,8 +57,8 @@ Every run also gets a continuous distance from its reference structure, `mon.his
 
 See [docs/method.md](https://github.com/pmrv/braggwater/blob/main/docs/method.md) for how it decides, and [docs/usage.md](https://github.com/pmrv/braggwater/blob/main/docs/usage.md) for choosing
 the slice length, reading the history, and known limits. [docs/related.md](https://github.com/pmrv/braggwater/blob/main/docs/related.md) compares it with
-existing tools. `examples/` has a trajectory to try for every kind of ramp, and the documentation the results of a benchmark on 73 simulated
-runs.
+existing tools. `examples/` has a trajectory to try for every kind of ramp, and the documentation a
+[gallery](https://braggwater.readthedocs.io/en/latest/gallery.html) of analysed runs.
 
 ## License
 

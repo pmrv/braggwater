@@ -1,6 +1,6 @@
 # Examples
 
-One or more short trajectories for every kind of ramp in the benchmark. They are compressed; ASE and the command line read
+One or more short trajectories for every kind of ramp. They are compressed; ASE and the command line read
 them as they are. The maps were made with the commands below.
 
 | ramp | file | content | frames | reported |

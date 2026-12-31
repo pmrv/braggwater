@@ -11,9 +11,9 @@
 
 usage
 examples
-method
-benchmark
+gallery
 films
+method
 related
 api
 ```

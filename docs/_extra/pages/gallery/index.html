@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bragg Water gallery</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#eef1fb);--soft:light-dark(#525a70,#a3acc7);
+--zone:light-dark(#eef2ff,#141a30);--line:light-dark(#cdd5ee,#2b3456);--c:light-dark(#1240e0,#5b7cfa);--a:light-dark(#e08a00,#c98500);--l:light-dark(#c2185b,#e0568a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:clamp(20px,3vw,40px) max(3vw,16px)}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.15;margin:0}
+h1{font-size:clamp(26px,3.6vw,38px)}h2{font-size:22px;margin:36px 0 14px}h3{font-size:17px}
+p{margin:10px 0 0;max-width:72ch}.soft{color:var(--soft);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:22px 20px;align-items:start}
+.card{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.card canvas{display:block;width:100%;height:150px;border-radius:6px;margin-bottom:10px}
+.card:hover canvas{outline:2px solid var(--c);outline-offset:2px}.card:focus-visible{outline:3px solid var(--c);outline-offset:4px;border-radius:6px}
+.card span{display:block;font-size:14px;color:var(--soft);line-height:1.45;margin-top:3px}
+.card .said{color:var(--ink);font-weight:500}
+dialog{width:min(900px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:10px;padding:20px;background:var(--zone);color:var(--ink)}
+dialog::backdrop{background:#0009}
+.top{display:flex;justify-content:space-between;gap:16px;align-items:start}.top h3{font-size:22px}
+button.b{font:inherit;font-size:14px;padding:6px 12px;min-height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;flex:none}
+button.b[aria-pressed=true]{background:var(--c);border-color:var(--c);color:light-dark(#fff,#0a0d18)}button.b:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+#pairs{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}#pairs:empty{display:none}
+#map{display:block;width:100%;height:clamp(200px,42vh,340px);margin-top:12px;cursor:crosshair}
+#read{min-height:22px;margin-top:6px}
+#line{display:block;width:100%;height:90px;overflow:visible}text{fill:var(--soft);font:13px Inter,sans-serif}
+ul{padding-left:18px;margin:10px 0 0}li{margin-bottom:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>What Bragg Water sees</h1>
+<p>Each picture is the diffractogram of one simulation: time runs to the right, the scattering vector upwards. Triangles mark reported events, &lt; marks peaks that fork. Select a picture for a closer look, one pair of elements at a time.</p>
+<div id="all"><p class="soft">Loading the runs…</p></div>
+</main>
+<dialog id="d" aria-labelledby="t">
+<div class="top"><h3 id="t"></h3><button class="b" type="button" id="x">Close</button></div>
+<p id="about"></p><p class="soft" id="meta" style="margin-top:4px"></p>
+<div id="pairs" role="group" aria-label="Elements shown on the map"></div>
+<canvas id="map" aria-label="Diffractogram over time"></canvas><div id="read" class="soft"></div>
+<svg id="line" role="img" aria-label="Distance from the reference over time"></svg>
+<div id="ev"></div>
+</dialog>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)
+const Q0=3,Q1=14,HINT='Move over the map to read values.'
+let runs=[],cur=null,pair=-1
+const real=v=>{const e=document.createElement('i');e.style.color=`var(${v})`;document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c.match(/[\d.]+/g).slice(0,3).map(Number)}
+const time=(r,f)=>{const t=f*r.dt;return `${t.toFixed(t<10?1:0)} ps`}
+const paint=(cv,r,pair)=>{const w=cv.clientWidth,h=cv.clientHeight;if(!w)return
+ const [nt,nq]=r.shape,raw=Uint8Array.from(atob(pair<0?r.img:r.pairs[pair][1]),c=>c.charCodeAt(0)),off=document.createElement('canvas');off.width=nt;off.height=nq
+ const a=real('--zone'),b=real('--c'),k=real('--ink'),neg=real('--a'),bg=real('--bg'),im=off.getContext('2d').createImageData(nt,nq)
+ for(let t=0;t<nt;t++)for(let q=0;q<nq;q++){const z=raw[t*nq+q],v=pair<0?z/255:Math.abs(z-128)/127,o=4*((nq-1-q)*nt+t);for(let c=0;c<3;c++)im.data[o+c]=pair>=0&&z<128?a[c]+(neg[c]-a[c])*v:v<.55?a[c]+(b[c]-a[c])*v/.55:b[c]+(k[c]-b[c])*(v-.55)/.45;im.data[o+3]=255}
+ off.getContext('2d').putImageData(im,0,0)
+ const d=devicePixelRatio||1;cv.width=w*d;cv.height=h*d;const x=cv.getContext('2d');x.scale(d,d);x.imageSmoothingEnabled=false;x.drawImage(off,0,0,w,h)
+ for(const e of r.events){const X=w*e.f/r.n;x.beginPath();x.moveTo(X-7,0);x.lineTo(X+7,0);x.lineTo(X,12);x.closePath();x.strokeStyle=`rgb(${bg})`;x.lineWidth=3;x.stroke();x.fillStyle=`rgb(${k})`;x.fill()}
+ const Y=q=>h*(1-(q-Q0)/(Q1-Q0)),fork=()=>{x.beginPath();for(const [f,q,to] of r.forks){const X=w*f/r.n;for(const t of to){const s=Math.sign(t-q)||1;x.moveTo(X,Y(q));x.lineTo(X+9,Y(q)-s*5)}}x.stroke()}
+ x.lineCap='round';x.strokeStyle=`rgb(${bg})`;x.lineWidth=5;fork();x.strokeStyle=`rgb(${real('--l')})`;x.lineWidth=2;fork()}
+const said=r=>{const e=r.events.map(e=>`${e.k.join(' + ')} at ${time(r,e.f)}`);return e.length?`Reported: ${e.join(', ')}`:'Reported: nothing'}
+const draw=()=>{const r=cur;if(!r||!$('d').open)return;paint($('map'),r,pair)
+ const W=$('line').clientWidth,m=Math.max(.1,...r.dist),n=r.dist.length
+ $('line').innerHTML=`<line x1="0" x2="${W}" y1="68" y2="68" stroke="var(--line)"/><polyline fill="none" stroke="var(--c)" stroke-width="2" points="${r.dist.map((v,i)=>`${(W*(i+.5)/n).toFixed(1)},${(68-56*v/m).toFixed(1)}`).join(' ')}"/><text x="0" y="86">Distance from the reference, 0 to ${m.toFixed(2)}. It starts again after an event.</text>`}
+const pick=()=>{const r=cur,names=r.pairs.length?['All atoms',...r.pairs.map(p=>p[0])]:[]
+ $('pairs').innerHTML=names.map((n,i)=>`<button class="b" type="button" aria-pressed="${i-1===pair}">${esc(n)}</button>`).join('')
+ ;[...$('pairs').children].forEach((b,i)=>b.onclick=()=>{pair=i-1;pick();draw();$('pairs').children[i].focus()})
+ $('read').textContent=HINT+(pair>=0&&new Set(r.pairs[pair][0].split('–')).size>1?' Amber is negative: the two elements scatter in opposite phase.':'')}
+const show=r=>{cur=r;pair=r.pair;$('t').textContent=r.title;$('about').textContent=r.about;$('meta').textContent=`${r.N} atoms, ${r.ps} ps, slices of ${(r.slice*r.dt).toFixed(1)} ps`
+ $('ev').innerHTML=(r.events.length?`<ul>${r.events.map(e=>`<li><b>${esc(e.k.join(' + '))}</b> at ${time(r,e.f)}, ${e.T} K: ${esc(e.b)} → ${esc(e.a)}</li>`).join('')}</ul>`:'<p>No event reported.</p>')
+  +(r.forks.length?`<p>${r.forks.length} peak fork${r.forks.length>1?'s':''}, the first at ${time(r,r.forks[0][0])}.</p>`:'')
+ pick();$('d').showModal();$('d').scrollTop=0;draw()}
+const thumbs=()=>{for(const r of runs)paint($('c-'+r.id),r,r.pair)}
+const read=e=>{const r=cur,b=$('map').getBoundingClientRect(),u=Math.max(0,Math.min(.999,(e.clientX-b.left)/b.width)),v=1-(e.clientY-b.top)/b.height,i=Math.floor(u*r.T.length)
+ $('read').textContent=`${time(r,u*r.n)}, ${r.T[i]} K, ${r.P[i]} GPa${r.c.some(x=>x>0)?`, ${(100*r.c[i]).toFixed(0)} % ${r.pairs.length?r.pairs.at(-1)[0].split('–')[1]:'second element'}`:''}, |q|(V/N)^⅓ = ${(Q0+v*(Q1-Q0)).toFixed(1)}`}
+$('map').addEventListener('pointermove',read);$('map').addEventListener('pointerdown',read)
+$('x').onclick=()=>$('d').close();$('d').onclick=e=>{if(e.target===$('d')){const b=$('d').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('d').close()}}
+fetch('runs.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{runs=d;let g='',h='';for(const r of runs){if(r.group!==g){h+=`${g?'</div>':''}<h2>${esc(r.group)}</h2><div class="grid">`;g=r.group}
+ h+=`<button class="card" type="button" id="b-${r.id}"><canvas id="c-${r.id}" aria-hidden="true"></canvas><h3>${esc(r.title)}</h3><span>${esc(r.about)}</span><span class="said">${esc(said(r))}</span></button>`}
+ $('all').innerHTML=h+'</div>';for(const r of runs)$('b-'+r.id).onclick=()=>show(r)
+ let w=0;new ResizeObserver(()=>{if(innerWidth!==w){w=innerWidth;thumbs();draw()}}).observe(document.documentElement);thumbs()
+ const re=()=>{thumbs();draw()};new MutationObserver(re).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',re)
+}).catch(()=>{$('all').innerHTML='<p>The runs did not load. Reload the page to try again.</p>'})
+}
+</script>
+</body>
+</html>

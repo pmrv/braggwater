@@ -131,7 +131,7 @@ After every structural event the reference is replaced, and the distance starts 
 strain it grows again after the reset, although the new symmetry allows that strain and no second event follows.
 
 The scale is not the same for every change. Melting gives 1. When a B2 crystal loses all chemical order its fundamental peaks
-stay, and the distance is only 0.25. In 37 of the 38 quiet benchmark runs it stays
+stay, and the distance is only 0.25. In 37 of the 38 quiet test runs it stays
 below 0.05. In the other, Mg under 10 GPa, it reaches 0.10 because the axial ratio drifts by 3.5 %.
 
 It uses none of the thresholds and raises no event. Where it rises and no event follows, look at the map.
@@ -160,4 +160,4 @@ It uses none of the thresholds and raises no event. Where it rises and no event 
 - Merging branches. They are not recorded.
 - The distance is blind between a liquid and a glass, which have no peaks, and small for weak new peaks beside strong ones.
 
-All thresholds are arguments of `Monitor`; see the threshold table of the benchmark for what happens when they move.
+All thresholds are arguments of `Monitor`.
