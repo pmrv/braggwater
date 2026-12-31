@@ -36,7 +36,7 @@ class Event:
 
 
 class Monitor:
-    """Feed frames; get events.  Memory is O(N) plus a few numbers per slice in ``history``.
+    """Feed frames; get events.  Memory is O(N) plus, per slice, a record in ``history`` and 2 kB per channel in ``map``.
 
     frames    frames per slice; let it span at least ~2 ps of MD, or a liquid still looks frozen
     confirm   consecutive deviating slices needed to report
@@ -45,6 +45,8 @@ class Monitor:
     stretch   symmetry-conserving shape change that is reported; thermal c/a drift stays far below it,
               but a Bain path fcc -> bcc can run entirely inside 4/mmm
     lost, new, weak, coherent   see compare(); weak is a number of peaks
+    asym      mismatch of intensities that the reference group makes equal, above which ``symmetry`` is reported
+    qmax      range of |G| (V/N)^(1/3) that is computed; the cost grows with its cube
     fork      distance in |G| (V/N)^(1/3) at which the branches of a peak count as apart; see ``forks``
     notify    kinds to hear about, any of KINDS, e.g. ("melted", "fork"); default all.  An event with several kinds is
               passed on if one of them is chosen.  This only selects what update() returns, what on_event gets and what
@@ -54,8 +56,9 @@ class Monitor:
 
     ``events`` lists structural changes.  ``forks`` lists every peak that splits while the cell shears or stretches,
     a finer record of the same strain.  update() returns both, a Fork has ``kinds`` ("fork",).
-    ``history[i]["distance"]`` is one continuous number per
-    slice, the distance from the reference; it starts again at 0 after every event, and uses none of the thresholds.  ``map`` holds the binned diffractograms of all slices: mon.map.plot("run.png").
+    ``history[i]["distance"]`` is one continuous number per slice, the distance from the reference; it starts again at 0
+    after every event, and uses none of the thresholds.  ``map`` holds the binned diffractograms of all slices:
+    mon.map.plot("run.png").
     """
 
     def __init__(self, frames=30, confirm=2, liquid=0.15, shape=0.025, stretch=0.08, lost=0.28, new=0.25, weak=6,
@@ -78,7 +81,7 @@ class Monitor:
     # --- input
     def update(self, atoms):
         """Add an ASE Atoms (or compatible) frame."""
-        if self.slice is None and hasattr(atoms, "symbols"):
+        if hasattr(atoms, "symbols") and not self.names.keys() >= set(np.asarray(atoms.numbers).tolist()):
             self.names.update(zip(atoms.numbers, atoms.symbols))
         return self.add(atoms.get_scaled_positions(wrap=False), atoms.numbers, np.asarray(atoms.cell))
 
@@ -92,12 +95,17 @@ class Monitor:
             raise ValueError(f"expected (N, 3), (N,) and (3, 3) arrays, got {s.shape}, {z.shape}, {cell.shape}")
         if not (np.isfinite(s).all() and np.isfinite(cell).all()) or abs(np.linalg.det(cell)) < 1e-9:
             raise ValueError("coordinates and cell must be finite, and the cell must have a volume")
+        if ids is not None and np.shape(ids) != (len(s),):
+            raise ValueError(f"expected {len(s)} ids, got shape {np.shape(ids)}")
         if self.last is None:
             self.shift, self.cell = np.zeros(3), cell
         else:
             M = np.round(cell @ np.linalg.inv(self.cell))         # box flips are unimodular
             if abs(round(np.linalg.det(M))) == 1 and (M != np.eye(3)).any():
-                cell, s = np.linalg.solve(M, cell), s @ M
+                same = np.linalg.solve(M, cell)
+                # in a very oblique cell mere noise can round to such an M: a true flip is undone by it
+                if spread(np.linalg.solve(self.cell, same)) < spread(np.linalg.solve(self.cell, cell)):
+                    cell, s = same, s @ M
             self.cell = cell
             if ids is not None and self.ids is not None:
                 _, i, j = np.intersect1d(ids, self.ids, return_indices=True)
@@ -105,6 +113,8 @@ class Monitor:
             elif len(s) == len(self.last):
                 self.shift = self.shift + self._drift(s - self.last, cell)
         self.last, self.ids = s, None if ids is None else np.array(ids)
+        if self.slice is not None and len(np.setdiff1d(z, self.species)):
+            self.slice = None                                     # an element came up: start the slice again with it
         if self.slice is None:
             new = np.unique(z)
             self.species = new if self.species is None else np.union1d(self.species, new)
@@ -141,12 +151,11 @@ class Monitor:
                                  indexing="ij"), -1).reshape(-1, 3)
         half = (h[:, 2] > 0) | ((h[:, 2] == 0) & ((h[:, 1] > 0) | ((h[:, 1] == 0) & (h[:, 0] > 0))))
         self.hkl = h[half & (np.linalg.norm(h @ rec, axis=1) < self.qmax)]
+        self.grid = cell, N
         if self.ref is not None:                                  # never drop a peak of the reference
             peaks = self.ref.hkl[self.ref.bragg.any(0)]
             self.hkl = np.unique(np.vstack([self.hkl, peaks]), axis=0)
             self.hmax = np.maximum(self.hmax, np.abs(peaks).max(0, initial=0))
-        self.grid = cell, N
-        if self.ref is not None:
             self.ref = self.ref.on(self.hkl)
 
     def _coverage(self, cell, N):
@@ -184,6 +193,15 @@ class Monitor:
             w = np.sqrt(np.where(d > 0, 0.85, 0.15) / np.maximum(np.abs(d), 0.02))
         return c
 
+    def _fits(self, sl):
+        """_decay() of each element with enough atoms and peaks, and the mean of these for all others."""
+        ref, fits = self.ref, {}
+        for a in sl.species:
+            r, k = ref.channel.get((a, a)), sl.channel[a, a]
+            if r is not None and ref.bragg[r + 1].sum() >= 3 and min(sl.size[k], ref.size[r]) >= 20:
+                fits[a] = self._decay(ref, sl, r, k)
+        return fits, np.mean(list(fits.values()), 0) if fits else np.zeros(2)
+
     @staticmethod
     def _beside(h, peaks):
         """Which h are direct neighbours of a peak or of its inverse on the mesh."""
@@ -198,15 +216,9 @@ class Monitor:
         new       worst channel: share of Bragg intensity on peaks the reference did not have
         weak_new  worst channel: number of such peaks, however weak, that stand apart from strong ones
         """
-        ref, sp = self.ref, sl.species
-        out = {"coherent": 1.0, "lost": 0.0, "new": 0.0, "weak_new": 0}
-        decay = {}
-        for a in sp:
-            r, k = ref.channel.get((a, a)), sl.channel[a, a]
-            if r is not None and ref.bragg[r + 1].sum() >= 3 and min(sl.size[k], ref.size[r]) >= 20:
-                decay[a] = self._decay(ref, sl, r, k)
-                out["coherent"] = min(out["coherent"], float(np.exp(min(decay[a][0], 0) / 2)))
-        host = np.mean(list(decay.values()), 0) if decay else np.zeros(2)
+        ref, (fits, host) = self.ref, self._fits(sl)
+        out = {"coherent": min([1.0, *(float(np.exp(min(c[0], 0) / 2)) for c in fits.values())]),
+               "lost": 0.0, "new": 0.0, "weak_new": 0}
         known = ref.bragg.any(0)
         for (a, b), k in sl.channel.items():
             r, n = ref.channel.get((a, b)), sl.size[k]
@@ -215,7 +227,7 @@ class Monitor:
                 e0, had = np.zeros_like(e), known
             else:
                 e0, had = ref.E[r] / ref.size[r], ref.bragg[r + 1]
-            c = (decay.get(a, host) + decay.get(b, host)) / 2
+            c = (fits.get(a, host) + fits.get(b, host)) / 2
             e0 = e0 * np.exp(np.clip(c[0] + c[1] * ref.q ** 2, -5, 1))
             see = had & (np.abs(e0) * n > 20)                     # peaks that should still be visible
             if see.sum() >= 3:
@@ -235,14 +247,11 @@ class Monitor:
         the first slice of the run, and after every structural event the slice that confirmed it.
 
         One minus the overlap (cosine) of the elastic intensities on the hkl mesh, after a Debye-Waller fit and for the
-        worst pair of elements, times the share of the amplitude that is still in register.  A peak that has moved by d in |G| (V/N)^(1/3) counts 1 - d.  Volume changes and heating leave it near 0.  Liquids and glasses have no peaks, so from
-        one of those only crystallisation shows."""
-        ref = self.ref
-        near = 1 - np.minimum(np.abs(sl.q - ref.q), 1)
-        fits = {a: self._decay(ref, sl, ref.channel[a, a], sl.channel[a, a]) for a in sl.species
-                if (a, a) in ref.channel and ref.bragg[ref.channel[a, a] + 1].sum() >= 3
-                and min(sl.size[sl.channel[a, a]], ref.size[ref.channel[a, a]]) >= 20}
-        host = np.mean(list(fits.values()), 0) if fits else np.zeros(2)
+        worst pair of elements, times the share of the amplitude that is still in register.  A peak that has moved by d in
+        |G| (V/N)^(1/3) counts 1 - d.  Changes of volume or of the number of atoms and heating leave it near 0.  Liquids
+        and glasses have no peaks, so from one of those only crystallisation shows."""
+        ref, (fits, host) = self.ref, self._fits(sl)
+        near = 1 - np.minimum(np.abs(sl.q * (sl.N / ref.N) ** (1 / 3) - ref.q), 1)      # both per atom of the reference
         share = [sl.conc[list(sl.species).index(a)] for a in fits]
         left = np.exp(np.average([min(c[0], 0) for c in fits.values()], weights=share) / 2) if sum(share) > 0 else 1.0
 
@@ -262,6 +271,35 @@ class Monitor:
                                  (fits.get(a, host)[1] + fits.get(b, host)[1]) / 2))
         return max(out)
 
+    def _deviations(self, sl, phase, laue):
+        """Kinds of change that this slice shows against the reference, and the numbers behind them."""
+        kinds, det = [], {}
+        old = self.ref_phase
+        if phase != old:
+            kinds.append({"liquid": "melted", "amorphous": "amorphized", "crystal": "crystallized"}[phase]
+                         if not (old == "liquid" and phase == "amorphous") else "solidified")
+            det["frozen"] = sl.frozen
+        elif phase == "crystal":
+            det = self.compare(sl)
+            det["volume_strain"], det["shape_sym"], det["shape"] = map(float, self.laue.strain(sl.cell))
+            det["asym"] = self._asym(sl)
+            slack = self._slack(sl)
+            if det["shape"] > self.p["shape"] + slack or det["shape_sym"] > self.p["stretch"] + slack:
+                kinds.append("shape")
+            if len(laue.ops) > len(self.laue.ops) and self.laue.violation(laue.ops) > 1.5 \
+                    or det["asym"] > self.p["asym"]:
+                kinds.append("symmetry")
+            if det["lost"] > self.p["lost"] or det["new"] > self.p["new"] \
+                    or det["coherent"] < self.p["coherent"] or det["weak_new"] >= self.p["weak"]:
+                kinds.append("order")
+        else:                                                     # no lattice: composition waves and cell shape
+            det = {"demixed": sl.demixed, "shape": spread(np.linalg.solve(self.ref.cell, sl.cell))}
+            if sl.demixed > 0.05 and self.ref.demixed < 0.05 or sl.demixed < 0.02 and self.ref.demixed > 0.05:
+                kinds.append("demixed" if sl.demixed > 0.05 else "mixed")
+            if phase == "amorphous" and det["shape"] > self.p["stretch"] + self._slack(sl):
+                kinds.append("shape")
+        return kinds, det
+
     def _judge(self, sl):
         phase = self.phase(sl)
         rec = dict(frame=sl.start, phase=phase, frozen=sl.frozen, volume=sl.volume, conc=sl.conc,
@@ -274,30 +312,7 @@ class Monitor:
         self.map.add(sl, rec["distance"], self.names)
         kinds, det = [], {}
         if self.ref is not None:
-            old = self.ref_phase
-            if phase != old:
-                kinds.append({"liquid": "melted", "amorphous": "amorphized", "crystal": "crystallized"}[phase]
-                             if not (old == "liquid" and phase == "amorphous") else "solidified")
-                det["frozen"] = sl.frozen
-            elif phase == "crystal":
-                det = self.compare(sl)
-                det["volume_strain"], det["shape_sym"], det["shape"] = map(float, self.laue.strain(sl.cell))
-                det["asym"] = self._asym(sl)
-                slack = self._slack(sl)
-                if det["shape"] > self.p["shape"] + slack or det["shape_sym"] > self.p["stretch"] + slack:
-                    kinds.append("shape")
-                if len(laue.ops) > len(self.laue.ops) and self.laue.violation(laue.ops) > 1.5 \
-                        or det["asym"] > self.p["asym"]:
-                    kinds.append("symmetry")
-                if det["lost"] > self.p["lost"] or det["new"] > self.p["new"] \
-                        or det["coherent"] < self.p["coherent"] or det["weak_new"] >= self.p["weak"]:
-                    kinds.append("order")
-            else:                                                 # no lattice: composition waves and cell shape
-                det = {"demixed": sl.demixed, "shape": spread(np.linalg.solve(self.ref.cell, sl.cell))}
-                if sl.demixed > 0.05 and self.ref.demixed < 0.05 or sl.demixed < 0.02 and self.ref.demixed > 0.05:
-                    kinds.append("demixed" if sl.demixed > 0.05 else "mixed")
-                if phase == "amorphous" and det["shape"] > self.p["stretch"] + self._slack(sl):
-                    kinds.append("shape")
+            kinds, det = self._deviations(sl, phase, laue)
             rec.update(det)
         rec["kinds"] = tuple(kinds)
         self.history.append(rec)

@@ -78,20 +78,26 @@ class Slice:
         # Bragg peaks: a finite fraction of the N^2 limit, and far above speckle
         self.bragg = np.array([self._peaks(self.ENN, self.N)]
                               + [self._peaks(e, m) for e, m in zip(self.E, self.size)])
+        # a pair with a few atoms of one element follows single atoms, not the structure: one that hops would break
+        # the symmetry of its host
+        few = np.array([min(c[a], c[b]) < 20 for a, b in self.pairs])
+        self.E[few], self.size[few], self.bragg[1:][few] = 0, 1, False
         return self
 
     def _demixed(self, c, norm):
-        """Longest composition waves relative to c (1 - c) N: 0.4 for two slabs, order 1/N in a mixture."""
+        """Longest composition waves relative to c (1 - c) N, beyond the noise of a random mixture: 1.6 for two equal
+        slabs, 0 in a mixture."""
         low = self.q < 3
         worst = 0.0
         for a in range(len(c)):
             x = c[a] / self.N
-            if x * (1 - x) * self.N < 20 or not low.any():
+            n = x * (1 - x) * self.N
+            if n < 20 or not low.any():
                 continue
             cross = sum(self.T[i][low] * norm[i] for i, p in enumerate(self.pairs) if a in p)     # <rho_a rho*>
             own = self.T[self.channel[self.species[a], self.species[a]]][low] * c[a]
             wave = own - 2 * x * cross + x ** 2 * self.TNN[low] * self.N
-            worst = max(worst, float(wave.max()) / (self.N * x * (1 - x)) ** 2)
+            worst = max(worst, float(wave.max()) / n ** 2 - 8 / n)          # mixed liquids stay below about 8 / n
         return worst
 
     def on(self, hkl):

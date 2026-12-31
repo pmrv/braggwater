@@ -25,7 +25,7 @@ class Laue:
         self.keys = self._key(self.h)
         self.sort = np.argsort(self.keys)
         g = self.h @ rec
-        self.ops, self.rec0, self.R = [np.eye(3), -np.eye(3)], rec, np.array([np.eye(3), -np.eye(3)])
+        self.ops, self.rec0 = [np.eye(3), -np.eye(3)], rec
         order = np.argsort(np.round(np.linalg.norm(g, axis=1), 6), kind="stable")
         basis = []
         for i in order:                          # three shortest non-coplanar peaks

@@ -37,14 +37,19 @@ Monitor(notify=("melted", "crystallized", "fork"))     # default: all of braggwa
 ```
 
 This selects what is returned, what `on_event` gets and what `strict` raises for. `mon.events` and `mon.forks` always record
-everything. Forks never raise. On the command line: `--notify melted fork`.
+everything. Forks never raise. On the command line: `--notify melted fork`. If `on_event` itself raises, do not feed the
+same monitor further: the slice in hand is not judged to the end.
+
+On the command line `--strict` exits with 1 if an event was reported, else with 2 if the file was damaged or too short to
+tell. What could be read of a damaged file is judged in any case.
 
 An `Event` has:
 
 - `frame`: first frame of the first deviating slice
 - `reported`: frame at which it was confirmed, two slices later by default
 - `settled`: end of the transformation so far
-- `confirmed`: False for an event from `close()`, which had fewer than two slices to show itself
+- `confirmed`: False for an event from `close()`, which had fewer than two slices to show itself; it may be the end of a
+  transformation that was already reported
 - `kinds`, `before`, `after`, and `details` with the numbers behind the decision
 
 If a transformation goes on after it was reported, `events[-1]` is replaced by an updated event. It is returned
@@ -76,9 +81,13 @@ elements, and are negative in the pair of two different ones.
 
 - Periodic in three directions.
 - Keep the order of atoms fixed between frames, or pass `ids` to `add`, so that drift can be removed. Changing
-  elements (swaps, semi-grand MC) is fine. Atoms may come and go, but **if the count changes while the crystal
+  elements (swaps, semi-grand MC) is fine. When an element comes up for the first time the slice starts again, so up to
+  one slice of frames is left out. Atoms may come and go, but **if the count changes while the crystal
   drifts as a whole, `ids` are required**: a drifting crystal looks like a melting one otherwise.
-- LAMMPS box flips are recognised.
+- LAMMPS box flips are recognised and undone. The cell therefore grows ever more oblique inside the monitor under steady
+  shear, and beyond a strain of 1 or 2 each frame takes longer, in proportion to the strain.
+- Give the cell in a compact form, not tilted by more than one cell vector. Whether a weak new peak sits beside a strong
+  one is judged on the mesh of the cell, and in a very oblique one diffuse scattering of defects can pass for `order`.
 
 ## Limits
 
@@ -90,9 +99,11 @@ elements, and are negative in the pair of two different ones.
   glass turning into another of the same composition is not reported.
 - **Weak superstructures**: a lattice modulation is seen when it adds six peaks above 0.5 % of the maximum that do not
   touch a strong peak. In synthetic crystals a perovskite tilt was reported from 5 degrees, not at 2, and a
-  dimerisation from 0.06 Å.
+  dimerisation from 0.06 Å. A modulation that vanishes is reported only if it was strong: a tilt from about 7 degrees.
 - **Small cells**: below about 50 to 100 atoms the absolute peak threshold hides Bragg peaks.
-- **Dilute elements**: channels with fewer than about 20 atoms (geometric mean) are not judged.
+- **Dilute elements**: an element with fewer than 20 atoms is not judged, alone or paired with another.
+- **Demixing in small liquids**: `demixed` is measured beyond the noise of a random mixture, which is large for few atoms.
+  With 256 atoms at 50:50 weak composition waves stay unreported; two separate slabs are far above the limit.
 - **Continuous disordering** is reported late: in a B2 crystal between order parameters 0.5 and 0.4, not when
   order starts to fall.
 - **Displacements inside the unit cell** that keep the cell and the set of peaks must be large: in a B2 crystal a

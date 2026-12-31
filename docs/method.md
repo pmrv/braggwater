@@ -97,7 +97,8 @@ reference had enough atoms of those elements to show it, so a composition ramp f
 4. If the next slices deviate again at once and the phase is the same, the event is extended instead of repeated.
 
 Liquids and glasses have no lattice to compare. For them only demixing (`demixed`, `mixed`) and, in glasses, a shape change of
-8 % are checked.
+8 % are checked. `demixed` is the strongest long composition wave relative to c (1 - c) N, less 8 / (c (1 - c) N), which
+is about the most that chance gives in a random mixture: 0 when mixed, about 1.6 for two equal slabs.
 
 ## 8. Forks: which peaks split
 
@@ -125,14 +126,15 @@ x are the elastic intensities of the reference after the Debye-Waller fit of sec
 on the same hkl. w = 1 - d, where d is how far the peak has moved in q, not below 0. Volume is already removed from q. The worst
 pair of elements counts. c is the `coherent` fraction, averaged over the elements by their share of the atoms, and applies to
 the pattern of all atoms. So melting, a new structure and lost chemical order reduce the overlap, strain moves the peaks out of
-it, and expansion and heating do neither.
+it, and uniform expansion, heating and a changing number of atoms do neither.
 
 After every structural event the reference is replaced, and the distance starts again at 0. Forks do not reset it. Under steady
 strain it grows again after the reset, although the new symmetry allows that strain and no second event follows.
 
 The scale is not the same for every change. Melting gives 1. When a B2 crystal loses all chemical order its fundamental peaks
 stay, and the distance is only 0.25. In 37 of the 38 quiet test runs it stays
-below 0.05. In the other, Mg under 10 GPa, it reaches 0.10 because the axial ratio drifts by 3.5 %.
+below 0.05. In the other, Mg under 10 GPa, it reaches 0.10 because the axial ratio drifts by 3.5 %. Vibrations that are
+much stronger along one axis add a little, 0.07 in synthetic graphite at 0.3 Å.
 
 It uses none of the thresholds and raises no event. Where it rises and no event follows, look at the map.
 
