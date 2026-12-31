@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Diffractogram films</title>
+<meta name="claude:search" content="Player for powder diffractograms of simulated metals changing over time. Pick one of six molecular dynamics runs, play or scrub it, and watch Bragg peaks move, split, fade or melt above a waterfall of scattering vector against time. Dark plum page with rose curves; also called a waterfall plot, XRD movie or structure factor animation.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--up:#2a1b31;--line:#4b3a55;--ink:#fff;--soft:#cdbfd6;--rose:#ff8fa3;--dusk:#a590bf}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:22px max(16px,3vw) 40px}
+h1{font:300 clamp(32px,5vw,48px)/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 6px}
+p{margin:0;max-width:70ch}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 14px}
+button{font:inherit;color:var(--ink);background:var(--up);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--rose);border-color:var(--rose);color:#1a0f1f;font-weight:600}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.now{display:flex;flex-wrap:wrap;gap:4px 34px;align-items:baseline;margin:14px 0 6px;font-variant-numeric:tabular-nums}
+.now b{font:300 clamp(26px,3.6vw,38px)/1.15 "Inter Tight",Inter,sans-serif;display:block;min-width:4.2em}
+.now span{color:var(--soft);font-size:14px}.now .state b{min-width:9em}.now .busy b{color:var(--rose)}
+#views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:22px}
+h2{font-size:15px;font-weight:600;margin:0 0 2px}
+svg,canvas{display:block;width:100%}svg{height:310px;touch-action:pan-y}canvas{height:210px}
+.fall{position:relative;margin-left:36px;margin-right:8px}
+.fall i{position:absolute;left:0;right:0;height:0;border-top:2px solid #fff}
+.fall u{position:absolute;left:0;right:0;border-block:1px dashed #fff;opacity:.75}
+text{fill:var(--soft);font:13px Inter,sans-serif}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 4px}
+.track{flex:1 1 260px;position:relative;padding-top:16px}
+.track s{position:absolute;top:4px;height:10px;min-width:6px;background:var(--rose);border-radius:3px}
+input{width:100%;height:28px;margin:0;accent-color:var(--rose)}
+#play{min-width:92px}
+ol{margin:8px 0 0;padding:0;list-style:none}li button{text-align:left;min-height:44px;margin-top:6px;padding:8px 14px}
+.note{color:var(--soft);font-size:14px;margin-top:22px}
+</style></head><body><main>
+<h1>Diffractogram films</h1>
+<p>Six molecular dynamics simulations, seen as their powder pattern S(q) changes. Playback slows down near each reported event.</p>
+<nav id="cases" aria-label="Simulation"></nav>
+<p id="look">Loading the films…</p>
+<div class="now" id="now"></div>
+<div id="views"></div>
+<div class="ctl"><button id="play">Pause</button><div class="track"><div id="marks"></div><input id="pos" type="range" min="0" max="199" value="0" aria-label="Position in the film"></div><button id="speed" aria-label="Playback speed">1×</button></div>
+<ol id="events"></ol>
+<p class="note">Simulated data, not a measurement. Each pattern averages 10 stored frames and is lightly broadened; intensity is drawn on a square-root scale. The q axis is multiplied by the cube root of the volume per atom, so expansion alone does not move a peak. The faint curve is the start of the run. Ticks under the curve mark where ideal lattices would diffract. Events come from the Bragg Water monitor, which works on separate 30-frame slices.</p>
+</main>
+<script>{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',P=2*Math.PI;
+const cub=(m,l)=>l.map(h=>[h,P*Math.hypot(...h.split('').map(Number))/Math.cbrt(m)]);
+const fcc=['fcc',cub(4,['111','200','220','311','222'])],bcc=['bcc',cub(2,['110','200','211'])];
+const A=Math.cbrt(4/Math.sqrt(3)/1.6),hcp=['hcp',[[1,0,0],[1,0,1],[0,0,2],[1,0,2],[1,1,0],[1,0,3],[1,1,2]].map(([h,k,l])=>[''+h+k+l,P*Math.sqrt(4/3*(h*h+h*k+k*k)/A**2+(l/A/1.6)**2)])];
+const sup=['order',cub(4,['110','210','211'])];
+const strained=(d,i)=>['strained',[['002'],['200'],['202'],['220'],['113'],['311'],['111']].map(([h])=>{const m=h.split('').map(Number);return[h,P*Math.cbrt(d.v[i])*Math.hypot(...m.map((x,j)=>x*8/d.L[i][j]))]})];
+const INFO={
+zr_cool:['Zirconium cools','Zr, 1500 to 300 K. The single strong bcc peak breaks into the hcp triplet within a few picoseconds. EAM potential of Mendelev and Ackland (2007).',()=>[bcc,hcp]],
+zr_heat:['Zirconium heats','Zr, 900 to 2100 K. Just before melting, the hcp triplet merges into one bcc peak for about 10 ps, then only a liquid hump is left. EAM potential of Mendelev and Ackland (2007).',()=>[hcp,bcc]],
+cu3au_heat:['Cu₃Au loses its order','Cu₃Au, 200 to 1000 K with atom swaps. With all atoms counted alike the peaks only soften with heat, but in the gold-only pattern 110, 210 and 211 vanish as gold leaves its sites. ACE potential fitted to GGA data.',()=>[fcc,sup]],
+cu_bain:['Copper is stretched','Cu at 300 K, pulled along z to 8 % strain. Peaks that a cubic crystal keeps together, such as 200 and 002, drift apart. Mishin EAM potential.',(d,i)=>[fcc,strained(d,i)]],
+al_melt:['Aluminium melts','Al, 700 to 1500 K. Peaks weaken slowly with heat, then all vanish at once. Mendelev EAM potential.',()=>[fcc]],
+al_freeze:['Aluminium becomes a glass','Al, 1000 to 400 K. No Bragg peak ever appears: the hump only sharpens, and the monitor must rely on density that stops moving. Mendelev EAM potential.',()=>[]]};
+const stops=[[26,15,31],[82,58,104],[165,112,170],[255,143,163],[255,255,255]];
+const col=x=>{x=Math.min(.9999,Math.max(0,x))*4;const k=x|0,f=x-k;return stops[k].map((c,j)=>c+(stops[k+1][j]-c)*f)};
+const dec=(b,top,n)=>{const s=atob(b),o=new Float32Array(s.length/2);for(let i=0;i<o.length;i++)o[i]=(s.charCodeAt(2*i)+256*s.charCodeAt(2*i+1))/65535*top;return o};
+let D=[],d=null,i=0,x=0,playing=!matchMedia('(prefers-reduced-motion:reduce)').matches,speed=1,views=[],last=0;
+const el=(p,n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p.append(e);return e};
+const nameOf=s=>s.replace('crystal ','').replace('m-3m','cubic crystal (m-3m)').replace('6/mmm','hexagonal crystal (6/mmm)').replace('4/mmm','tetragonal crystal (4/mmm)').replace('amorphous','glass');
+const start=()=>({zr_cool:'crystal m-3m',zr_heat:'crystal 6/mmm',cu3au_heat:'crystal m-3m',cu_bain:'crystal m-3m',al_melt:'crystal m-3m',al_freeze:'liquid'})[d.id];
+function state(f){let s=start(),busy=false;for(const e of d.events){if(f>=e.settled)s=e.after==e.before?'cubic, atoms mixed':e.after;else if(f>=e.frame){busy=true;s=e.before}}return[s,busy]}
+function View(title,M,top,host){
+  const box=document.createElement('section');box.innerHTML='<h2></h2><svg role="img"></svg><div class="fall"><canvas></canvas><i></i></div>';
+  box.firstChild.textContent=title;host.append(box);
+  const svg=box.children[1],cv=box.querySelector('canvas'),cur=box.querySelector('i'),n=d.frame.length;
+  svg.setAttribute('aria-label',title+', powder pattern at the current time');
+  cv.width=d.nq;cv.height=n;const c=cv.getContext('2d'),im=c.createImageData(d.nq,n);
+  for(let k=0;k<n*d.nq;k++){const r=col(Math.sqrt(M[k]/top));im.data.set([...r,255],4*k)}c.putImageData(im,0,0);
+  for(const e of d.events){const u=document.createElement('u');u.style.top=e.frame/d.n*100+'%';u.style.height=(e.settled-e.frame)/d.n*100+'%';box.querySelector('.fall').append(u)}
+  let hov=null;svg.onpointermove=e=>{hov=e.clientX-svg.getBoundingClientRect().left;draw()};svg.onpointerleave=()=>{hov=null;draw()};
+  function draw(){
+    const W=svg.clientWidth,H=310,l=36,r=8,sets=INFO[d.id][2](d,i),foot=26+sets.length*20,h=H-foot,q1=d.q0+d.dq*(d.nq-1);
+    const X=q=>l+(q-d.q0)/(q1-d.q0)*(W-l-r),Y=v=>h-Math.sqrt(Math.max(v,0)/top)*(h-14);
+    svg.replaceChildren();
+    for(const v of(top>8?[1,4,9,16]:[1,2,3,4])){if(v>top)continue;el(svg,'line',{x1:l,x2:W-r,y1:Y(v),y2:Y(v),stroke:'#3a2a43'});el(svg,'text',{x:l-6,y:Y(v)+4,'text-anchor':'end'},v)}
+    const path=k=>{let s='';for(let j=0;j<d.nq;j++)s+=(j?'L':'M')+X(d.q0+j*d.dq).toFixed(1)+' '+Y(M[k*d.nq+j]).toFixed(1);return s};
+    el(svg,'path',{d:path(0),fill:'none',stroke:'#8f7aa8','stroke-width':1.5,opacity:.65});
+    const p=path(i);el(svg,'path',{d:p+`L${X(q1)} ${h}L${l} ${h}Z`,fill:'#ff8fa3',opacity:.18});el(svg,'path',{d:p,fill:'none',stroke:'#ff8fa3','stroke-width':2.2});
+    el(svg,'line',{x1:l,x2:W-r,y1:h,y2:h,stroke:'#8f7aa8'});
+    sets.forEach(([nm,ps],k)=>{const y=h+6+k*20;el(svg,'text',{x:0,y:y+11,style:'font-size:13px'},nm=='strained'?'now':nm);const used=[];
+      for(const[t,q]of ps){if(q>q1)continue;const x=X(q);el(svg,'line',{x1:x,x2:x,y1:y-2,y2:y+5,stroke:'#fff','stroke-width':1.5});if(x+28<W&&used.every(u=>Math.abs(u-x)>30)){el(svg,'text',{x:x+3,y:y+12},t);used.push(x)}}});
+    for(const q of[6,8,10,12])el(svg,'text',{x:X(q),y:H-5,'text-anchor':'middle'},q);
+    el(svg,'text',{x:W-r,y:H-5,'text-anchor':'end'},W>420?'q · ∛(V/N)':'q');el(svg,'text',{x:l+4,y:12},'S(q)');
+    if(hov!=null&&hov>l&&hov<W-r){const q=d.q0+(hov-l)/(W-l-r)*(q1-d.q0),v=M[i*d.nq+Math.round((q-d.q0)/d.dq)];
+      el(svg,'line',{x1:hov,x2:hov,y1:0,y2:h,stroke:'#fff',opacity:.5});el(svg,'text',{x:hov+(hov>W-130?-6:6),y:26,'text-anchor':hov>W-130?'end':'start',style:'fill:#fff'},`q ${q.toFixed(2)}, S ${v.toFixed(2)}`)}
+    cur.style.top=`calc(${d.frame[i]/d.n*100}% - 1px)`;
+  }
+  return draw;
+}
+function show(){
+  const f=d.frame[i],[s,busy]=state(f),L=d.L[i],mid=(d.id=='cu_bain')?['c/a',(2*L[2]/(L[0]+L[1])).toFixed(3)]:['temperature',d.T[i]+' K'];
+  $('now').replaceChildren(...[['time',(f*d.dt).toFixed(d.dt<.05?1:0)+' ps'],mid,[busy?'changing from':'monitor sees',nameOf(s)]].map(([k,v],j)=>{const e=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');if(j==2)e.className='state'+(busy?' busy':'');a.textContent=k;b.textContent=v;e.append(a,b);return e}));
+  $('pos').value=i;$('pos').setAttribute('aria-valuetext',(f*d.dt).toFixed(1)+' ps');for(const v of views)v();
+}
+function pick(id,keep){
+  d=D.find(c=>c.id==id)||D[0];x=i=0;$('look').textContent=INFO[d.id][1];
+  for(const b of $('cases').children)b.setAttribute('aria-pressed',b.dataset.c==d.id);
+  $('views').replaceChildren();d.S_??=dec(d.S,d.top);if(d.A)d.A_??=dec(d.A,d.topA);
+  views=[View(d.A?'All atoms':'Powder pattern, with time running down below',d.S_,d.top,$('views'))];if(d.A)views.push(View('Gold atoms only',d.A_,d.topA,$('views')));
+  $('pos').max=d.frame.length-1;
+  $('marks').replaceChildren(...d.events.map(e=>{const s=document.createElement('s');s.style.left=e.frame/d.n*100+'%';s.style.width=(e.settled-e.frame)/d.n*100+'%';return s}));
+  const W={shape:'cell shape',symmetry:'symmetry',order:'peaks lost or gained',melted:'melted',solidified:'solidified'};
+  $('events').replaceChildren(...d.events.map(e=>{const li=document.createElement('li'),b=document.createElement('button');b.textContent=`${(e.frame*d.dt).toFixed(d.dt<.05?1:0)} ps, confirmed at ${(e.reported*d.dt).toFixed(d.dt<.05?1:0)} ps: ${e.kinds.map(k=>W[k]||k).join(', ')}. ${nameOf(e.before)} → ${e.after==e.before?'same lattice, atoms mixed':nameOf(e.after)}`;
+    b.onclick=()=>{i=Math.max(0,d.frame.findIndex(f=>f>=e.frame)-6);x=i;show()};li.append(b);return li}));
+  if(!keep)try{history.replaceState(null,'','#'+d.id.replaceAll('_','-'))}catch{}
+  show();
+}
+const setPlay=p=>{playing=p;$('play').textContent=p?'Pause':'Play'};
+$('play').onclick=()=>{if(!playing&&i>=d.frame.length-1)x=i=0;setPlay(!playing)};
+$('speed').onclick=()=>{speed={1:2,2:4,4:.5,.5:1}[speed];$('speed').textContent=(speed==.5?'½':speed)+'×'};
+$('pos').oninput=e=>{x=i=+e.target.value;setPlay(false);show()};
+addEventListener('keydown',e=>{if(e.key==' '&&!/BUTTON|INPUT/.test(e.target.tagName)){e.preventDefault();$('play').click()}});
+addEventListener('hashchange',()=>d&&pick(location.hash.slice(1).replaceAll('-','_'),1));
+function tick(t){
+  const dt=Math.min(.1,(t-last)/1000);last=t;
+  if(playing&&d){const f=d.frame[Math.min(i,d.frame.length-1)],near=d.events.some(e=>f>e.frame-.012*d.n&&f<e.settled+.012*d.n);
+    x+=dt*14*speed*(near?.22:1);if(x>d.frame.length+20)x=0;const k=Math.min(x|0,d.frame.length-1);if(k!=i){i=k;show()}}
+  requestAnimationFrame(tick)}
+(async()=>{try{
+  const r=await fetch('film.json');if(!r.ok)throw 0;const rd=r.body.getReader(),ch=[];let n=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$('look').textContent=`Loading the films… ${Math.round(n/1024)} KB`}
+  D=JSON.parse(await new Blob(ch).text());
+  $('cases').replaceChildren(...D.map(c=>{const b=document.createElement('button');b.textContent=INFO[c.id][0];b.dataset.c=c.id;b.onclick=()=>pick(c.id);return b}));
+  setPlay(playing);const h=location.hash.slice(1).replaceAll('-','_');pick(D.some(c=>c.id==h)?h:'zr_cool',1);
+  const ro=new ResizeObserver(()=>views.forEach(v=>v()));ro.observe($('views'));requestAnimationFrame(tick);
+}catch(e){console.error(e);$('look').textContent='The film data did not load. Reload the page to try again.'}})();
+}</script></body></html>

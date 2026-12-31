@@ -1,0 +1,14 @@
+__pycache__/
+.pixi/
+.pytest_cache/
+/*.yace
+*.egg-info/
+dist/
+.ruff_cache/
+.claude/
+docs/_build/
+/next/
+# benchmark, reviews and page sources: kept locally only
+/bench/
+/review/
+/report/
