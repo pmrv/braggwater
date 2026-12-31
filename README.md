@@ -1,5 +1,8 @@
 # Bragg Water
 
+[![PyPI](https://img.shields.io/pypi/v/braggwater)](https://pypi.org/project/braggwater/)
+[![docs](https://app.readthedocs.org/projects/braggwater/badge/?version=latest)](https://braggwater.readthedocs.io/en/latest/?badge=latest)
+
 Asserts that the structure in an MD or MC trajectory is still the one you started with.
 
 Bragg Water averages element-resolved diffractograms over short time slices and compares each slice with a
