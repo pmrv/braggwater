@@ -1,6 +1,6 @@
 """Density amplitudes on the reciprocal lattice of a periodic cell, in O(N log N)."""
 import numpy as np
-from scipy.fft import next_fast_len, rfftn
+from scipy.fft import fft, next_fast_len, rfft
 from scipy.sparse import csr_matrix
 
 
@@ -32,9 +32,10 @@ def amplitudes(s, hmax, p=6):
                      row * p * p), (len(s), n[0] * n[1]))
     z = csr_matrix((wz.T.ravel(), iz.ravel(), row * p), (len(s), n[2]))
     grid = (xy.T @ z).toarray().reshape(n)
-    F = rfftn(grid)
     h, k, l = np.arange(-hmax[0], hmax[0] + 1), np.arange(-hmax[1], hmax[1] + 1), np.arange(hmax[2] + 1)
-    F = F[np.ix_(h % n[0], k % n[1], l)]
+    F = rfft(grid)[:, :, :len(l)]               # axis by axis, dropping at once what lies beyond hmax
+    F = fft(F, axis=0)[h % n[0]]
+    F = fft(F, axis=1)[:, k % n[1]]
     for d, q in enumerate((h, k, l)):
         F = F / (np.sinc(q / n[d]) ** p).reshape([-1 if e == d else 1 for e in range(3)]).astype(np.float32)
     return F
