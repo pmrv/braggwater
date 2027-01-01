@@ -16,7 +16,8 @@ def run(lmp, steps, monitor, every=50):
     """Run ``steps`` MD steps and return the events and forks that the monitor notifies of.  Ramps span the whole run.
 
     To act during the run, give the monitor ``on_event`` or ``strict``.  LAMMPS is set up anew after every chunk that
-    brought news, so a callback may change fixes or potentials.
+    brought news, so a callback may change fixes or potentials.  Call ``monitor.close()`` after the last run for a change
+    that ran out of frames.
 
     Needs consecutive atom ids (``reset_atoms id`` after insertions or deletions).
     """

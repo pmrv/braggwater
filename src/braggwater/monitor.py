@@ -48,7 +48,7 @@ class Monitor:
     asym      mismatch of intensities that the reference group makes equal, above which ``symmetry`` is reported
     dilute    share of the atoms below which an element is not judged, alone or in pairs; it still counts in the sum
               over all atoms
-    qmax      range of |G| (V/N)^(1/3) that is computed; the cost grows with its cube
+    qmax      range of |G| (V/N)^(1/3) that is computed, at least 10; the cost grows with its cube
     fork      distance in |G| (V/N)^(1/3) at which the branches of a peak count as apart; see ``forks``
     notify    kinds to hear about, any of KINDS, e.g. ("melted", "fork"); default all.  An event with several kinds is
               passed on if one of them is chosen.  This only selects what update() returns, what on_event gets and what
@@ -68,6 +68,8 @@ class Monitor:
                  strict=False, on_event=None):
         if frames < 6 or confirm < 1:
             raise ValueError("need frames >= 6 (three separate thirds) and confirm >= 1")
+        if not qmax >= 10:
+            raise ValueError("need qmax >= 10: the peaks below tell a solid from a liquid")
         self.p = dict(liquid=liquid, shape=shape, stretch=stretch, lost=lost, new=new, weak=weak, asym=asym, coherent=coherent)
         self.frames, self.confirm, self.qmax, self.strict, self.dilute = frames, confirm, qmax, strict, dilute
         self.on_event = on_event
@@ -76,7 +78,8 @@ class Monitor:
             raise ValueError(f"cannot notify of {sorted(self.notify - set(KINDS))}, only of {KINDS}")
         self.slice = self.ref = self.laue = self.last = self.hkl = None
         self.frame, self.bad, self.history, self.events = 0, [], [], []
-        self.species = self.ids = self.families = None
+        self.species = self.ids = self.families = self.box = None
+        self.basis, self.shift = np.eye(3), np.zeros(3)           # lattice vectors of the box in those of the first frame
         self.fork, self.forks, self.names = fork, [], {}
         self.map = Map(self.events, self.forks)
 
@@ -95,25 +98,17 @@ class Monitor:
         s, z, cell = np.array(s, float), np.asarray(z), np.array(cell, float)      # copies: callers reuse buffers
         if s.ndim != 2 or s.shape[1] != 3 or z.shape != (len(s),) or cell.shape != (3, 3) or not len(s):
             raise ValueError(f"expected (N, 3), (N,) and (3, 3) arrays, got {s.shape}, {z.shape}, {cell.shape}")
-        if not (np.isfinite(s).all() and np.isfinite(cell).all()) or abs(np.linalg.det(cell)) < 1e-9:
+        if not (np.isfinite(s).all() and np.isfinite(cell).all()) or \
+                abs(np.linalg.det(cell)) <= 1e-9 * np.prod(np.linalg.norm(cell, axis=1)):
             raise ValueError("coordinates and cell must be finite, and the cell must have a volume")
-        if ids is not None and np.shape(ids) != (len(s),):
-            raise ValueError(f"expected {len(s)} ids, got shape {np.shape(ids)}")
-        if self.last is None:
-            self.shift, self.cell = np.zeros(3), cell
-        else:
-            M = np.round(cell @ np.linalg.inv(self.cell))         # box flips are unimodular
-            if abs(round(np.linalg.det(M))) == 1 and (M != np.eye(3)).any():
-                same = np.linalg.solve(M, cell)
-                # in a very oblique cell mere noise can round to such an M: a true flip is undone by it
-                if spread(np.linalg.solve(self.cell, same)) < spread(np.linalg.solve(self.cell, cell)):
-                    cell, s = same, s @ M
-            self.cell = cell
-            if ids is not None and self.ids is not None:
-                _, i, j = np.intersect1d(ids, self.ids, return_indices=True)
-                self.shift = self.shift + (self._drift(s[i] - self.last[j], cell) if len(i) else 0.0)
-            elif len(s) == len(self.last):
-                self.shift = self.shift + self._drift(s - self.last, cell)
+        if ids is not None and (np.shape(ids) != (len(s),) or len(np.unique(ids)) < len(s)):
+            raise ValueError(f"expected {len(s)} different ids, got {len(np.unique(ids))} in shape {np.shape(ids)}")
+        s, cell = self._unflip(s, cell, ids)
+        R = np.linalg.qr(cell.T, mode="r").T                      # lower triangular: a box that turns is the same box
+        cell = R * np.sign(np.diag(R))
+        now, before = self._pairs(ids, len(s))
+        if len(now):
+            self.shift = self.shift + self._drift(s[now] - self.last[before], cell)
         self.last, self.ids = s, None if ids is None else np.array(ids)
         if self.slice is not None and len(np.setdiff1d(z, self.species)):
             self.slice = None                                     # an element came up: start the slice again with it
@@ -128,6 +123,36 @@ class Monitor:
             return []
         sl, self.slice = self.slice.finish(), None
         return self._judge(sl)
+
+    def _pairs(self, ids, n):
+        """Indices of the same atoms in this frame of n atoms and in the last one; empty if that is not known."""
+        if self.last is None:
+            return [], []
+        if ids is not None and self.ids is not None:
+            return np.intersect1d(ids, self.ids, return_indices=True)[1:]
+        every = np.arange(n if n == len(self.last) else 0)
+        return every, every
+
+    def _unflip(self, s, cell, ids):
+        """Coordinates and cell in the lattice vectors of the first frame, whatever others the box has been given since."""
+        if self.box is not None:
+            M = np.round(cell @ np.linalg.inv(self.box))          # box flips are unimodular
+            if abs(round(np.linalg.det(M))) == 1 and (M != np.eye(3)).any():
+                # in a very oblique cell mere noise can round to such an M: a true flip is undone by it
+                flip = spread(np.linalg.solve(self.box, np.linalg.solve(M, cell))) < spread(np.linalg.solve(self.box, cell))
+                now, before = self._pairs(ids, len(s))
+                if len(now):                                      # swapped or reversed vectors show in the atoms alone
+                    move = []
+                    for B in (self.basis, M @ self.basis):
+                        d, c = s[now] @ B - self.last[before], np.linalg.solve(B, cell)
+                        d -= self._drift(d, c)
+                        move.append(np.median(np.linalg.norm((d - np.round(d)) @ c, axis=1)))
+                    if 2 * min(move) < max(move):                 # else no atom is where it was, as in MC of a gas
+                        flip = move[1] < move[0]
+                if flip:
+                    self.basis = M @ self.basis
+        self.box = cell
+        return s @ self.basis, np.linalg.solve(self.basis, cell)
 
     @staticmethod
     def _drift(d, cell):
@@ -331,6 +356,8 @@ class Monitor:
             new = self.families.update(sl, sl.start + sl.length, self._slack(sl))
             self.forks += new
             out = [y for x in new for y in self._tell(x)]
+        elif self.families is not None:
+            self.families.pending = {}                            # the slices of a fork must be in a row
         if self.ref is None:
             self._set(sl, phase, laue)
             self._follow(sl, phase, laue)

@@ -15,7 +15,8 @@ shorter than its relaxation time. On cooling at constant rate, longer slices rep
 In MC runs a slice should span enough sweeps for a liquid to decorrelate.
 
 An event says that the structure stopped being the reference one. When a cell shears or stretches further, no second
-event follows as long as the new symmetry holds. `mon.forks` has the finer record: every peak of the powder pattern that
+event follows as long as the new symmetry holds and the further strain stays below the 8 % limit, which then counts from the
+new reference. `mon.forks` has the finer record: every peak of the powder pattern that
 splits, with frame, position and branches, and `update` returns each fork when it is confirmed. High orders fork first, often well before the `shape` event. Set the
 resolution with `fork` (default 0.1 in |G| (V/N)^(1/3)). Only splitting by strain is recorded, not branches that merge,
 and not splitting between peaks that the symmetry of the starting crystal does not relate.
@@ -57,7 +58,7 @@ again, with the same `frame`, only if its `kinds` or `after` changed. Frames of 
 judged, so a change in the last one or two slices of a run needs `close()`, and one within the last slice is missed.
 
 `Monitor.history` has one record per slice with `phase`, `frozen` (also `frozen_by_element`), `volume` per
-atom, `conc` and `demixed`. Crystals add `laue`, `volume_strain` and, from the second slice on, the measures `lost`,
+atom, `conc` and `demixed`. Crystals add `laue` and, when compared with a crystal, `volume_strain` and the measures `lost`,
 `new`, `weak_new`, `asym`, `coherent`, `shape`, `shape_sym`. Plot these to see how close a run is to a threshold.
 `distance` is one continuous number: how far the slice is from the reference, 0 for the same structure and 1 for nothing in
 common. It uses no threshold. After every structural event it starts again at 0, because the reference is replaced.
@@ -80,7 +81,9 @@ elements, and are negative in the pair of two different ones.
 ## Input rules
 
 - Periodic in three directions.
-- Keep the order of atoms fixed between frames, or pass `ids` to `add`, so that drift can be removed. Changing
+- Keep the simulation box: the same crystal in a box of more or fewer unit cells is not recognised as the same. Turning the box,
+  or describing it by other lattice vectors from one frame to the next, does no harm as long as atoms can be followed.
+- Keep the order of atoms fixed between frames, or pass `ids` (all different) to `add`, so that drift can be removed. Changing
   elements (swaps, semi-grand MC) is fine. When an element comes up for the first time the slice starts again, so up to
   one slice of frames is left out. Atoms may come and go, but **if the count changes while the crystal
   drifts as a whole, `ids` are required**: a drifting crystal looks like a melting one otherwise.
@@ -98,12 +101,13 @@ elements, and are negative in the pair of two different ones.
 - **Glasses and liquids** are watched for melting, crystallisation, demixing and (glasses) 8 % shape change. One
   glass turning into another of the same composition is not reported.
 - **Weak superstructures**: a lattice modulation is seen when it adds six peaks above 0.5 % of the maximum that do not
-  touch a strong peak. In synthetic crystals a perovskite tilt was reported from 5 degrees, not at 2, and a
+  touch a strong peak. These must also exceed an absolute intensity of 20, which is 10 % of the maximum with 200 atoms and
+  0.5 % with 4000. In synthetic crystals a perovskite tilt was reported from 5 degrees, not at 2, and a
   dimerisation from 0.06 Å. A modulation that vanishes is reported only if it was strong: a tilt from about 7 degrees.
 - **Small cells**: below about 50 to 100 atoms the absolute peak threshold hides Bragg peaks.
 - **Dilute elements**: an element that makes up less than 5 % of the atoms is not judged, alone or paired with another; set
   this share with `dilute`. It still counts in the sum over all atoms. In cells of a few hundred atoms 5 % are so few that
-  interstitials can still cause an event, as they did once in synthetic Fe250 with 28 C.
+  interstitials can still cause an event, as they did once in synthetic Fe250 with 28 C. Nor is its demixing judged.
 - **Demixing in small liquids**: `demixed` is measured beyond the noise of a random mixture, which is large for few atoms.
   With 256 atoms at 50:50 weak composition waves stay unreported; two separate slabs are far above the limit.
 - **Continuous disordering** is reported late: in a B2 crystal between order parameters 0.5 and 0.4, not when

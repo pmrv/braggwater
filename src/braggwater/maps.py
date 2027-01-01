@@ -9,7 +9,7 @@ EDGES = np.linspace(2, 14, 241)
 class Map:
     """Heat map of a run: one row per slice, one column per bin of q = |G| (V/N)^(1/3).
 
-    ``map["all"]`` is the pattern of all atoms, each counted the same; ``map["Ni-Al"]`` that of a pair of elements, the
+    ``map["all"]`` is the pattern of all atoms, each counted the same; ``map["Al-Ni"]`` that of a pair of elements, the
     names as in ``map.channels``.  Patterns between two elements can be negative.  ``map.elastic[name]`` holds only what
     is frozen within a slice, which is what the monitor compares.  Costs 2 kB per slice and channel."""
 
@@ -96,12 +96,13 @@ class Map:
         axes = fig.subplots(len(names) + 1, 1, sharex=True, squeeze=False, height_ratios=[2.6] * len(names) + [1.2])[:, 0]
         frame = self.frame
         end = frame[-1] + (frame[-1] - frame[-2] if len(frame) > 1 else 1)
+        half = (self.q[1] - self.q[0]) / 2
         for ax, n in zip(axes, names):
             y = self.elastic[n] if elastic else self[n]
             y = np.sign(y) * np.abs(y) ** .4
             top = max(np.percentile(np.abs(y), 99.5), 1e-9)
             signed = y.min() < -.3 * top                          # only where two elements scatter in opposite phase
-            ax.pcolormesh(np.append(frame, end), np.append(self.q, 2 * self.q[-1] - self.q[-2]), y.T, rasterized=True,
+            ax.pcolormesh(np.append(frame, end), np.append(self.q - half, self.q[-1] + half), y.T, rasterized=True,
                           cmap="RdBu_r" if signed else "Blues", vmin=-top if signed else 0, vmax=top)
             ax.set(ylabel="|q| (V/N)$^{1/3}$", title="all atoms" if n == "all" else n)
             ax.plot([f.frame for f in self.forks], [f.q for f in self.forks], ".", color="tab:orange", ms=5)

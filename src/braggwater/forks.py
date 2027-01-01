@@ -24,8 +24,8 @@ class Families:
     """Follows sets of peaks that the symmetry of a crystal puts at the same |q|.
 
     A set forks when a gap wider than ``width``, plus the shape noise of the box, opens in it for ``confirm`` slices
-    in a row.  Its branches are then followed on their own; a branch that divides again before the fork is confirmed
-    belongs to the same fork.  Sets that are already apart in the first slice start as separate branches.
+    in a row.  Its branches are then followed on their own; a branch that divides again until the slice after the fork
+    was confirmed belongs to the same fork.  Sets that are already apart in the first slice start as separate branches.
 
     Only peaks of the total density count.  Superlattice peaks, which need contrast between elements, would repeat
     the same strain at places where the powder pattern shows nothing."""
