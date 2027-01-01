@@ -124,6 +124,15 @@ def test_strict_counts_a_change_that_ran_out_of_frames(tmp_path, capsys):
     assert "(unconfirmed)" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("seed", range(3))
+def test_crystal_after_a_slice_without_peaks_is_reported(seed):
+    sc = bulk("Sc", "bcc", a=3.7, cubic=True) * (3, 3, 3)
+    m = run([*rattled(sc, 9, u=.45, seed=seed), *rattled(sc, 36, u=.2, seed=seed + 10)])
+    assert m.history[0]["phase"] == "crystal" and m.history[0]["laue"] == "-1"
+    assert len(m.events) == 1 and m.events[0].frame == 9 and "symmetry" in m.events[0].kinds
+    assert m.laue.name == "m-3m"                                 # the slice without peaks is no longer the reference
+
+
 @pytest.mark.parametrize("melts,status", [(False, 2), (True, 1)])
 def test_damaged_file_is_judged_as_far_as_it_goes(tmp_path, capsys, melts, status):
     f, png = tmp_path / "t.traj", tmp_path / "m.npz"
