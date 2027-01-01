@@ -5,7 +5,7 @@ from ase import Atoms
 from ase.build import bulk
 from ase.io import write
 from test_distance import dist, shear
-from test_mutations import FCC, RNG, gas, rattled, run
+from test_mutations import FCC, RNG, gas, polycrystal, rattled, run
 
 from braggwater import Monitor, cli
 
@@ -124,10 +124,12 @@ def test_strict_counts_a_change_that_ran_out_of_frames(tmp_path, capsys):
     assert "(unconfirmed)" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("seed", range(3))
-def test_crystal_after_a_slice_without_peaks_is_reported(seed):
-    sc = bulk("Sc", "bcc", a=3.7, cubic=True) * (3, 3, 3)
-    m = run([*rattled(sc, 9, u=.45, seed=seed), *rattled(sc, 36, u=.2, seed=seed + 10)])
+def test_single_crystal_after_a_polycrystal_without_peaks_is_reported():
+    grains = polycrystal(6, 46.0, 22)
+    single = bulk("Al", a=46 / 11, cubic=True) * (11, 11, 11)
+    start = run(rattled(grains, 9, u=.2))
+    assert not start.ref.bragg.any()
+    m = run([*rattled(grains, 9, u=.2), *rattled(single, 27, u=.2, seed=1)])
     assert m.history[0]["phase"] == "crystal" and m.history[0]["laue"] == "-1"
     assert len(m.events) == 1 and m.events[0].frame == 9 and "symmetry" in m.events[0].kinds
     assert m.laue.name == "m-3m"                                 # the slice without peaks is no longer the reference

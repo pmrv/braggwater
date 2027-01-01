@@ -171,9 +171,12 @@ class Monitor:
         # hysteresis: a liquid must freeze clearly before it counts as solid
         limit = self.p["liquid"] * (1.5 if self.ref is not None and self.ref_phase == "liquid" else 1)
         parts = [f for f, c in zip(sl.frozen_by_element, sl.conc) if c >= self.dilute and c * sl.N >= 50]
-        if max([sl.frozen, *parts]) < limit:                      # a solid host may hold a molten sublattice
+        solid = max([sl.frozen, *parts])
+        if solid < limit:                                         # a solid host may hold a molten sublattice
             return "liquid"
-        return "crystal" if sl.bragg[0].sum() >= 3 or sl.peaked > 0.35 else "amorphous"
+        # without peaks only a clearly frozen slice can be a (poly)crystal: what a slow liquid still has frozen
+        # gathers on few vectors too
+        return "crystal" if sl.bragg[0].sum() >= 3 or sl.peaked > 0.35 and solid > 0.4 else "amorphous"
 
     def _slack(self, sl):
         """Widening of the strain limits for shape noise; capped, or a fast ramp would excuse itself."""

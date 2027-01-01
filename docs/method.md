@@ -38,7 +38,11 @@ A G counts as a **Bragg peak** where |E| exceeds both 20 and 4 % of its limit fo
 |---|---|---|
 | liquid or solid | frozen fraction, sum E / sum T for q between 4 and 10 | liquid below 0.15; must exceed 0.225 to stop being one |
 | glass or crystal | number of Bragg peaks | crystal with 3 or more |
-| polycrystal | share of the frozen intensity on the strongest 1 % of all G | crystal above 35 %, even without 3 peaks |
+| polycrystal | share of the frozen intensity on the strongest 1 % of all G | crystal above 35 %, even without 3 peaks, if the frozen fraction exceeds 0.4 |
+
+The last rule asks for a frozen fraction because a slow liquid passes the 35 % as well: what is still frozen in it at the end of
+the slice gathers on few G. In MD of 32 and 54 atoms such liquids had at most 0.37, but for one slice, and crystals without
+3 peaks at least 0.50.
 
 Each element that makes up at least 5 % (and 50 atoms) is also judged alone. One frozen element is enough for a solid, so a
 host with a molten sublattice is not called liquid. A change of phase is an event: `melted`, `solidified`, `crystallized` or
