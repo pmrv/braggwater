@@ -89,7 +89,9 @@ class Laue:
         return all(np.abs((a @ A)[:, None] - A).max((2, 3)).min(1).max() < 1e-6 for a in A)
 
     def asymmetry(self, W, I=None):
-        """Relative intensity mismatch of peaks connected by W; 1 if they do not coincide."""
+        """Relative intensity mismatch of peaks connected by W; 1 if they do not coincide, or if there are none."""
+        if not len(self.h):        # a polycrystal may have no peak of its own: it obeys no more than the group -1
+            return 1.0
         x = self.h @ W
         k = np.round(x)
         I = self.I if I is None else I

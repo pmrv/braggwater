@@ -69,7 +69,8 @@ exists because a cell can go from fcc to bcc without ever leaving one tetragonal
 limits widen by the size of that wobble, by at most 2.5 %. An excess gives a `shape` event.
 
 A `symmetry` event means that the intensities no longer obey the reference group (mismatch above 0.4), or that the
-crystal has gained symmetry which the reference clearly violated.
+crystal has gained symmetry which the reference clearly violated. A polycrystal without any peak of its own counts as
+violating every symmetry beyond -1, so a crystal that grows out of it is reported.
 
 ## 6. Order: peaks lost and gained
 
