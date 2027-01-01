@@ -78,7 +78,7 @@ class Laue:
 
     @staticmethod
     def _key(h):
-        return (h.astype(np.int64) + 4096) @ np.array([1 << 26, 1 << 13, 1])
+        return (h.astype(np.int64) + (1 << 20)) @ np.array([1 << 42, 1 << 21, 1])
 
     def _stretch(self, W):
         return spread(np.linalg.solve(self.rec0, W @ self.rec0))

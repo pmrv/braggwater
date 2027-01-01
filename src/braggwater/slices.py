@@ -26,22 +26,26 @@ class Slice:
         self.tot = np.zeros((len(self.pairs), len(hkl)), np.float32)
         self.channel = {(species[a], species[b]): i for i, (a, b) in enumerate(self.pairs)}
         self.n, self.cell, self.count, self.ends = 0, np.zeros((3, 3)), np.zeros(ns), np.zeros((2, 3, 3))
+        self.parts = np.zeros((2, ns))            # atoms per element in the first and last third
 
     def add(self, s, z, cell):
         rho = np.zeros((len(self.species), len(self.hkl)), np.complex64)
         ind = tuple((self.hkl + [self.hmax[0], self.hmax[1], 0]).T)
+        count = np.array([(z == sp).sum() for sp in self.species])
+        self.count += count
         for a, sp in enumerate(self.species):
             m = z == sp
-            self.count[a] += m.sum()
             if m.any():
                 rho[a] = amplitudes(s[m], self.hmax)[ind]
         third = max(self.length // 3, 1)
         if self.n < third:
             self.amp[0] += rho / third
             self.ends[0] += cell / third
+            self.parts[0] += count
         if self.n >= self.length - third:
             self.amp[1] += rho / third
             self.ends[1] += cell / third
+            self.parts[1] += count
         for i, (a, b) in enumerate(self.pairs):
             self.tot[i] += (rho[a] * rho[b].conj()).real
         self.cell += cell
@@ -79,8 +83,10 @@ class Slice:
         # Bragg peaks: a finite fraction of the N^2 limit, and far above speckle
         self.bragg = np.array([self._peaks(self.ENN, self.N)]
                               + [self._peaks(e, m) for e, m in zip(self.E, self.size)])
-        # a dilute element follows single atoms, not the structure: one that hops would break the symmetry of its host
-        self.judged = np.array([min(c[a], c[b]) >= self.dilute * self.N for a, b in self.pairs])
+        # a dilute element follows single atoms, not the structure: one that hops would break the symmetry of its host;
+        # one that is away for a third of the slice has no elastic intensity
+        share = np.min([self.conc, *(self.parts / self.parts.sum(1, keepdims=True))], 0)
+        self.judged = np.array([min(share[a], share[b]) >= self.dilute for a, b in self.pairs])
         return self
 
     def peaks(self):
@@ -95,7 +101,7 @@ class Slice:
         for a in range(len(c)):
             x = c[a] / self.N
             n = x * (1 - x) * self.N
-            if n < 20 or not low.any():
+            if n < 20 or min(x, 1 - x) < self.dilute or not low.any():
                 continue
             cross = sum(self.T[i][low] * norm[i] for i, p in enumerate(self.pairs) if a in p)     # <rho_a rho*>
             own = self.T[self.channel[self.species[a], self.species[a]]][low] * c[a]

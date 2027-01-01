@@ -108,8 +108,8 @@ strain is allowed by the new, lower symmetry. `mon.forks` records the same strai
 1. Peaks that the symmetry of the starting crystal puts at one q form a family, such as the eight (111) peaks of fcc.
 2. In each slice the family is sorted by q. A gap wider than 0.1 cuts it into branches. The gap must also exceed the wobble of the
    box within the slice.
-3. A gap in two slices in a row is a fork. Each branch is then followed on its own and may fork again.
-4. If a branch divides again before its fork is confirmed, that is the same fork.
+3. A gap in two slices in a row, both of them crystals, is a fork. Each branch is then followed on its own and may fork again.
+4. If a branch divides again before its fork is confirmed, or in the slice right after, that is the same fork.
 5. After pure strain the families stay. After any other event they are formed anew.
 
 Only peaks of the total density are used. Superlattice peaks would mark the same strain again where the pattern shows nothing.
