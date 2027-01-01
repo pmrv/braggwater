@@ -270,8 +270,7 @@ def test_diffuse_scattering_beside_peaks_is_not_a_superstructure():
     assert Monitor._beside(np.array([[-4, 1, 0]]), np.array([[3, 0, 0]]))[0]
 
 
-@pytest.mark.parametrize("grains, size, cells", [(6, 46.0, 22), (14, 60.0, 28)])      # the second has no peak of its own
-def test_coarse_polycrystal_is_a_crystal(grains, size, cells):
+def polycrystal(grains, size, cells):
     from scipy.spatial.transform import Rotation
     rng, L = RNG(4), size
     seeds, grid = rng.random((grains, 3)) * L, bulk("Al", cubic=True) * (cells, cells, cells)
@@ -282,8 +281,20 @@ def test_coarse_polycrystal_is_a_crystal(grains, size, cells):
         d = p[:, None] - seeds
         pts.append(p[np.linalg.norm(d - L * np.round(d / L), axis=2).argmin(1) == k])
     p = np.concatenate(pts)
-    m = run(rattled(Atoms(f"Al{len(p)}", positions=p, cell=[L] * 3, pbc=True), 9))
+    return Atoms(f"Al{len(p)}", positions=p, cell=[L] * 3, pbc=True)
+
+
+@pytest.mark.parametrize("grains, size, cells", [(6, 46.0, 22), (14, 60.0, 28)])      # the second has no peak of its own
+def test_coarse_polycrystal_is_a_crystal(grains, size, cells):
+    m = run(rattled(polycrystal(grains, size, cells), 9))
     assert m.history[0]["phase"] == "crystal"
+
+
+@pytest.mark.parametrize("frozen,phase", [(.3, "amorphous"), (.5, "crystal")])
+def test_slow_liquid_without_peaks_is_no_crystal(frozen, phase):
+    sl = SimpleNamespace(frozen=frozen, frozen_by_element=[frozen], conc=[1.0], N=54, peaked=.5,
+                         bragg=np.zeros((1, 9), bool))
+    assert Monitor().phase(sl) == phase
 
 
 def test_singular_deformation_is_infinite_strain():
